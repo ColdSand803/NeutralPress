@@ -7,6 +7,7 @@ import path from "path";
 import type { AllBlockConfigs } from "@/blocks/core/types/base";
 import { LISTABLE_POST_PUBLISHED_WHERE } from "@/lib/server/post-access";
 import prisma from "@/lib/server/prisma";
+import { isValidPublicCollectionPage } from "@/lib/server/public-pagination";
 
 // 自定义 JSON 类型定义（避免与 Prisma 的 JsonValue 冲突）
 type CustomJsonValue =
@@ -551,11 +552,13 @@ export async function getMatchingPage(
     const lastSegment = slugSegments[slugSegments.length - 1];
     if (lastSegment) {
       const p = parseInt(lastSegment, 10);
-      if (!isNaN(p)) {
-        pageVal = p;
-        isExplicitPage = true;
-        basePathSegments = slugSegments.slice(0, -2);
-      }
+      // Reject non-canonical or unsafe numbers rather than rendering indexable
+      // infinite empty pages (/page/0, /page/999, /page/002, etc.).
+      if (!/^[1-9]\d*$/.test(lastSegment)) return null;
+      if (!Number.isSafeInteger(p)) return null;
+      pageVal = p;
+      isExplicitPage = true;
+      basePathSegments = slugSegments.slice(0, -2);
     }
   }
 
@@ -705,6 +708,18 @@ export async function getMatchingPage(
         continue;
       }
 
+      if (
+        isExplicitPage &&
+        !(await isValidPublicCollectionPage(
+          candidate.path,
+          resolvedParams.slug,
+          pageVal,
+          resolvePageSizeFromConfig(page.config),
+        ))
+      ) {
+        continue;
+      }
+
       return {
         page,
         params: {
@@ -745,7 +760,10 @@ export async function getRawPage(slug: string): Promise<PageItem | null> {
   }
 
   // 生产环境：如果缓存文件存在，从缓存读取（构建阶段）
-  if (fs.existsSync(CACHE_FILE_PATH)) {
+  if (
+    process.env.NEUTRALPRESS_BUILD_CACHE_SNAPSHOT === "1" &&
+    fs.existsSync(CACHE_FILE_PATH)
+  ) {
     const page = getPageFromCache(slug);
     if (page) {
       return page;
@@ -790,7 +808,10 @@ export async function getRawPageById(id: string): Promise<PageItem | null> {
   }
 
   // 生产环境：如果缓存文件存在，从缓存读取（构建阶段）
-  if (fs.existsSync(CACHE_FILE_PATH)) {
+  if (
+    process.env.NEUTRALPRESS_BUILD_CACHE_SNAPSHOT === "1" &&
+    fs.existsSync(CACHE_FILE_PATH)
+  ) {
     const page = getPageByIdFromCache(id);
     if (page) {
       return page;
@@ -1079,7 +1100,10 @@ export async function getAllActivePages(): Promise<Record<string, PageItem>> {
   }
 
   // 生产环境：如果缓存文件存在，从缓存读取（构建阶段）
-  if (fs.existsSync(CACHE_FILE_PATH)) {
+  if (
+    process.env.NEUTRALPRESS_BUILD_CACHE_SNAPSHOT === "1" &&
+    fs.existsSync(CACHE_FILE_PATH)
+  ) {
     const allPages = getAllPagesFromCache();
     if (Object.keys(allPages).length > 0) {
       return filterActivePages(allPages);
@@ -1267,7 +1291,10 @@ export async function getPagesByStatus(
   }
 
   // 生产环境：如果缓存文件存在，从缓存读取（构建阶段）
-  if (fs.existsSync(CACHE_FILE_PATH)) {
+  if (
+    process.env.NEUTRALPRESS_BUILD_CACHE_SNAPSHOT === "1" &&
+    fs.existsSync(CACHE_FILE_PATH)
+  ) {
     const allPages = getAllPagesFromCache();
     if (Object.keys(allPages).length > 0) {
       const filteredPages: Record<string, PageItem> = {};
@@ -1354,7 +1381,10 @@ export async function getSystemPages(): Promise<Record<string, PageItem>> {
   }
 
   // 生产环境：如果缓存文件存在，从缓存读取（构建阶段）
-  if (fs.existsSync(CACHE_FILE_PATH)) {
+  if (
+    process.env.NEUTRALPRESS_BUILD_CACHE_SNAPSHOT === "1" &&
+    fs.existsSync(CACHE_FILE_PATH)
+  ) {
     const allPages = getAllPagesFromCache();
     if (Object.keys(allPages).length > 0) {
       const systemPages: Record<string, PageItem> = {};
@@ -1436,7 +1466,10 @@ export async function getPagesByUser(
   }
 
   // 生产环境：如果缓存文件存在，从缓存读取（构建阶段）
-  if (fs.existsSync(CACHE_FILE_PATH)) {
+  if (
+    process.env.NEUTRALPRESS_BUILD_CACHE_SNAPSHOT === "1" &&
+    fs.existsSync(CACHE_FILE_PATH)
+  ) {
     const allPages = getAllPagesFromCache();
     if (Object.keys(allPages).length > 0) {
       const userPages: Record<string, PageItem> = {};

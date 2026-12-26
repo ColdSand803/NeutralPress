@@ -75,6 +75,7 @@ vi.mock("@/lib/server/config-cache", () => ({
 vi.mock("next/cache", () => ({
   updateTag: vi.fn(),
 }));
+vi.mock("@/lib/server/isr-invalidation", () => ({ expireCacheTag: vi.fn() }));
 
 vi.mock("node:child_process", async (importOriginal) => {
   const actual = await importOriginal<typeof import("node:child_process")>();
@@ -567,7 +568,7 @@ describe("cloud actions", () => {
   describe("updateCloudConfig 补充测试 3", () => {
     it("数据库错误时返回失败", async () => {
       setupSuccessMocks();
-      vi.mocked(prisma.config.upsert).mockRejectedValue(new Error("DB error"));
+      vi.mocked(prisma.$transaction).mockRejectedValue(new Error("DB error"));
 
       const { updateCloudConfig } = await import("@/actions/cloud");
       const result = await updateCloudConfig({

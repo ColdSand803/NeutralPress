@@ -5,10 +5,10 @@ import { randomUUID } from "node:crypto";
 import { cookies } from "next/headers";
 import { notFound } from "next/navigation";
 
-import { getUserPublicProfile } from "@/actions/user";
 import UserProfileModal from "@/app/@modal/(.)user/[uid]/UserProfileModal";
 import ViewCountBatchLoader from "@/components/client/logic/ViewCountBatchLoader";
-import { type AccessTokenPayload, jwtTokenVerify } from "@/lib/server/jwt";
+import { verifyAccessToken } from "@/lib/server/auth-verify";
+import { getUserPublicProfile } from "@/lib/server/services/user-domain";
 
 interface UserProfileModalPageProps {
   params: Promise<{ uid: string }>;
@@ -28,7 +28,7 @@ export default async function UserProfileModalPage({
   // 获取当前登录用户（可能为空）
   const cookieStore = await cookies();
   const token = cookieStore.get("ACCESS_TOKEN")?.value;
-  const currentUser = token ? jwtTokenVerify<AccessTokenPayload>(token) : null;
+  const currentUser = token ? await verifyAccessToken(token) : null;
   const isGuest = !currentUser;
 
   // 获取用户档案

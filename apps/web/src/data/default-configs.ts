@@ -29,6 +29,9 @@ export interface ConfigValidationRules {
   min?: number;
   max?: number;
   integer?: boolean;
+  pattern?: string;
+  minLength?: number;
+  maxLength?: number;
 }
 
 export interface ConfigMeta {
@@ -855,6 +858,29 @@ export const CONFIG_DEFINITIONS = {
   "message.userToAdmin.enable": {
     default: true,
     description: "是否允许USER向ADMIN/EDITOR/AUTHOR发送站内信",
+  },
+
+  // =====================================
+  // CDN 加速（标准 Config 配置，而非独立表单）
+  // =====================================
+  "cdn.cloudflare.zoneId": {
+    default: "",
+    description: "Cloudflare Zone ID（32 位十六进制）。留空表示尚未配置。",
+    meta: { validation: { pattern: "^(?:|[a-fA-F0-9]{32})$" } },
+  },
+  "cdn.cloudflare.siteUrl": {
+    default: "",
+    description: "公开 HTTPS 站点 Origin；留空使用 site.url。无需重新部署。",
+    meta: {
+      validation: {
+        pattern: "^(?:|https://[a-zA-Z0-9.-]+/?)$",
+        maxLength: 253,
+      },
+    },
+  },
+  "cdn.cloudflare.purgeToken": {
+    default: "",
+    description: "Cloudflare Cache Purge Token，用于清除站点 CDN 缓存。",
   },
 
   // =====================================

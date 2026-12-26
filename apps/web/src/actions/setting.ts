@@ -8,20 +8,18 @@ import type {
   SettingItem,
   UpdateSettings,
 } from "@repo/shared-types/api/setting";
-import {
-  GetSettingsSchema,
-  UpdateSettingsSchema,
-} from "@repo/shared-types/api/setting";
-import { updateTag } from "next/cache";
+import { UpdateSettingsSchema } from "@repo/shared-types/api/setting";
 import { headers } from "next/headers";
 import type { NextResponse } from "next/server";
 
 import { syncCloudNow } from "@/actions/cloud";
 import { logAuditEvent } from "@/lib/server/audit";
 import { authVerify } from "@/lib/server/auth-verify";
+import { expireCacheTag as updateTag } from "@/lib/server/isr-invalidation";
 import prisma from "@/lib/server/prisma";
 import limitControl from "@/lib/server/rate-limit";
 import ResponseBuilder from "@/lib/server/response";
+import * as settingsreaddomainService from "@/lib/server/services/settings-read-domain";
 import { validateData } from "@/lib/server/validator";
 
 import type { Prisma } from ".prisma/client";
@@ -39,61 +37,17 @@ export async function getSettings(
   params: GetSettings,
   serverConfig: { environment: "serverless" },
 ): Promise<NextResponse<ApiResponse<SettingItem[] | null>>>;
+
 export async function getSettings(
   params: GetSettings,
   serverConfig?: ActionConfig,
 ): Promise<ApiResponse<SettingItem[] | null>>;
+
 export async function getSettings(
   { access_token }: GetSettings,
   serverConfig?: ActionConfig,
 ): Promise<ActionResult<SettingItem[] | null>> {
-  const response = new ResponseBuilder(
-    serverConfig?.environment || "serveraction",
-  );
-
-  if (!(await limitControl(await headers(), "getSettings"))) {
-    return response.tooManyRequests();
-  }
-
-  const validationError = validateData(
-    {
-      access_token,
-    },
-    GetSettingsSchema,
-  );
-
-  if (validationError) return response.badRequest(validationError);
-
-  // 身份验证
-  const user = await authVerify({
-    allowedRoles: ["ADMIN"],
-    accessToken: access_token,
-  });
-
-  if (!user) {
-    return response.unauthorized();
-  }
-
-  try {
-    // 获取所有配置项
-    const configs = await prisma.config.findMany({
-      orderBy: {
-        createdAt: "asc",
-      },
-    });
-
-    // 转换数据格式
-    const data: SettingItem[] = configs.map((config) => ({
-      key: config.key,
-      value: config.value,
-      updatedAt: config.updatedAt.toISOString(),
-    }));
-
-    return response.ok({ data });
-  } catch (error) {
-    console.error("Get settings error:", error);
-    return response.serverError();
-  }
+  return settingsreaddomainService.getSettings({ access_token }, serverConfig);
 }
 
 import {
@@ -248,6 +202,36 @@ export async function updateSettings(
       if (validationRules.max !== undefined && newValue > validationRules.max) {
         return response.badRequest({
           message: `配置项 ${setting.key} 不能大于 ${validationRules.max}。`,
+        });
+      }
+    }
+
+    // Generic string constraints come from CONFIG_DEFINITIONS, not a
+    // per-integration endpoint or parallel schema.
+    if (typeof newValue === "string") {
+      if (
+        validationRules?.pattern &&
+        !new RegExp(validationRules.pattern).test(newValue)
+      ) {
+        return response.badRequest({
+          message: "配置项 " + setting.key + " 格式不正确。",
+        });
+      }
+      if (
+        newValue.length > 0 &&
+        validationRules?.minLength !== undefined &&
+        newValue.length < validationRules.minLength
+      ) {
+        return response.badRequest({
+          message: "配置项 " + setting.key + " 长度不足。",
+        });
+      }
+      if (
+        validationRules?.maxLength !== undefined &&
+        newValue.length > validationRules.maxLength
+      ) {
+        return response.badRequest({
+          message: "配置项 " + setting.key + " 超过最大长度。",
         });
       }
     }

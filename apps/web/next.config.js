@@ -236,7 +236,7 @@ const nextConfig = () => {
     output: globalThis.process.env.BUILD_STANDALONE ? "standalone" : undefined,
     outputFileTracingRoot: repoRootDir,
     serverExternalPackages,
-    cacheComponents: true,
+    // Traditional on-demand ISR: no PPR / Cache Components.
     reactCompiler: true,
     outputFileTracingIncludes: {
       "/api/**/*": tracingIncludes,
@@ -274,8 +274,20 @@ const nextConfig = () => {
       ];
     },
     // 配置缓存头
+    // All HTML is private by default. Proxy explicitly marks verified public
+    // ISR pages with the shared 60s Cloudflare policy and Cache-Tag.
     async headers() {
       return [
+        {
+          source: "/:path*",
+          has: [{ type: "header", key: "accept", value: ".*text/html.*" }],
+          headers: [
+            {
+              key: "Cloudflare-CDN-Cache-Control",
+              value: "private, no-store",
+            },
+          ],
+        },
         {
           source: "/favicon.ico",
           headers: [
